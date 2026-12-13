@@ -14,6 +14,7 @@ export default function MyBookingsPage() {
   const { currentUser, bookings, events, cancelBooking } = useApp();
   const [filter, setFilter] = useState('all');
   const [pendingCancel, setPendingCancel] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const userBookings = useMemo(() => {
     if (!currentUser) return [];
@@ -40,9 +41,14 @@ export default function MyBookingsPage() {
   }, [userBookings, filter]);
 
   const handleConfirmCancel = async () => {
-    if (!pendingCancel) return;
-    await cancelBooking(pendingCancel.id);
-    setPendingCancel(null);
+    if (!pendingCancel || submitting) return;
+    setSubmitting(true);
+    try {
+      await cancelBooking(pendingCancel.id);
+      setPendingCancel(null);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (currentUser?.role === 'admin') {
@@ -368,10 +374,11 @@ export default function MyBookingsPage() {
               </button>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={handleConfirmCancel}
-                className="px-5 py-2.5 rounded-full bg-danger text-midnight font-label text-label-lg hover:brightness-110"
+                className="px-5 py-2.5 rounded-full bg-danger text-midnight font-label text-label-lg hover:brightness-110 disabled:opacity-60 disabled:cursor-wait"
               >
-                Confirm cancellation
+                {submitting ? 'Cancelling…' : 'Confirm cancellation'}
               </button>
             </div>
           </div>

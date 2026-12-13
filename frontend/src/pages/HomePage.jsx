@@ -12,7 +12,7 @@ import {
 } from '../utils/eventUtils';
 
 export default function HomePage() {
-  const { events, currentUser, isApiEnabled } = useApp();
+  const { events, currentUser, isApiEnabled, isLoadingData } = useApp();
 
   const [activeCategory, setActiveCategory] = useState('All');
   const [nameQuery, setNameQuery] = useState('');
@@ -381,6 +381,15 @@ export default function HomePage() {
                   Create account
                 </Link>
               </div>
+            </div>
+          ) : isLoadingData && events.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-96 rounded-lg bg-dark-surface-container/60 border border-white/10 animate-pulse"
+                />
+              ))}
             </div>
           ) : filteredEvents.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">

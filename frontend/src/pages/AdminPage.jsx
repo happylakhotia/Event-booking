@@ -23,6 +23,7 @@ function EventForm({
   form,
   setForm,
   formError,
+  submitting,
   onSubmit,
   onCancelEdit,
 }) {
@@ -177,9 +178,16 @@ function EventForm({
         )}
         <button
           type="submit"
-          className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-lg hover:brightness-110"
+          disabled={submitting}
+          className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-lg hover:brightness-110 disabled:opacity-60 disabled:cursor-wait"
         >
-          {editingEvent ? 'Update event' : 'Publish event'}
+          {submitting
+            ? editingEvent
+              ? 'Updating…'
+              : 'Publishing…'
+            : editingEvent
+              ? 'Update event'
+              : 'Publish event'}
         </button>
       </div>
     </form>
@@ -200,6 +208,7 @@ export default function AdminPage() {
   const [seatsError, setSeatsError] = useState('');
 
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const editingEvent = events.find((e) => e.id === editingEventId) || null;
 
@@ -227,29 +236,35 @@ export default function AdminPage() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     const payload = {
       ...form,
       price: Number(form.price),
       totalSeats: parseInt(form.totalSeats, 10),
     };
 
-    const res = editingEventId
-      ? await updateEvent(editingEventId, payload)
-      : await addEvent(payload);
+    setSubmitting(true);
+    try {
+      const res = editingEventId
+        ? await updateEvent(editingEventId, payload)
+        : await addEvent(payload);
 
-    if (!res.ok) {
-      setFormError({
-        field: res.field || '',
-        message: res.error || '',
-        general: res.field ? '' : res.error || '',
-      });
-      return;
+      if (!res.ok) {
+        setFormError({
+          field: res.field || '',
+          message: res.error || '',
+          general: res.field ? '' : res.error || '',
+        });
+        return;
+      }
+
+      setEditingEventId(null);
+      setForm(EMPTY_FORM);
+      setFormError({ field: '', message: '', general: '' });
+      setMobileFormOpen(false);
+    } finally {
+      setSubmitting(false);
     }
-
-    setEditingEventId(null);
-    setForm(EMPTY_FORM);
-    setFormError({ field: '', message: '', general: '' });
-    setMobileFormOpen(false);
   };
 
   const openSeatsModal = (event = null) => {
@@ -261,22 +276,32 @@ export default function AdminPage() {
 
   const handleSaveSeats = async (e) => {
     e.preventDefault();
-    if (!seatsDialog?.eventId) return;
-    const res = await addSeats(seatsDialog.eventId, parseInt(seatsCount, 10));
-    if (!res.ok) {
-      setSeatsError(res.error);
-      return;
+    if (!seatsDialog?.eventId || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await addSeats(seatsDialog.eventId, parseInt(seatsCount, 10));
+      if (!res.ok) {
+        setSeatsError(res.error);
+        return;
+      }
+      setSeatsDialog(null);
+    } finally {
+      setSubmitting(false);
     }
-    setSeatsDialog(null);
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    await deleteEvent(deleteTarget.id);
-    if (editingEventId === deleteTarget.id) {
-      startCreate(false);
+    if (!deleteTarget || submitting) return;
+    setSubmitting(true);
+    try {
+      await deleteEvent(deleteTarget.id);
+      if (editingEventId === deleteTarget.id) {
+        startCreate(false);
+      }
+      setDeleteTarget(null);
+    } finally {
+      setSubmitting(false);
     }
-    setDeleteTarget(null);
   };
 
   if (currentUser?.role !== 'admin') {
@@ -563,6 +588,7 @@ export default function AdminPage() {
               form={form}
               setForm={setForm}
               formError={formError}
+              submitting={submitting}
               onSubmit={handleFormSubmit}
               onCancelEdit={() => startCreate(false)}
             />
@@ -605,6 +631,7 @@ export default function AdminPage() {
               form={form}
               setForm={setForm}
               formError={formError}
+              submitting={submitting}
               onSubmit={handleFormSubmit}
               onCancelEdit={() => setMobileFormOpen(false)}
             />
@@ -702,9 +729,10 @@ export default function AdminPage() {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-md"
+                disabled={submitting}
+                className="px-5 py-2 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-md disabled:opacity-60 disabled:cursor-wait"
               >
-                Save seats
+                {submitting ? 'Saving…' : 'Save seats'}
               </button>
             </div>
           </form>
@@ -744,10 +772,11 @@ export default function AdminPage() {
               </button>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={handleConfirmDelete}
-                className="px-5 py-2 rounded-full bg-danger text-midnight font-label text-label-md"
+                className="px-5 py-2 rounded-full bg-danger text-midnight font-label text-label-md disabled:opacity-60 disabled:cursor-wait"
               >
-                Delete event
+                {submitting ? 'Deleting…' : 'Delete event'}
               </button>
             </div>
           </div>

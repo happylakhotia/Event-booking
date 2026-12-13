@@ -18,9 +18,11 @@ export default function RegisterPage() {
     confirmPassword: '',
     form: '',
   });
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     const next = {
       name: '',
       email: '',
@@ -50,13 +52,17 @@ export default function RegisterPage() {
       return;
     }
 
-    const res = await register({ name, email, password, role });
-    if (!res.ok) {
-      setErrors({ ...next, form: res.error });
-      return;
+    setSubmitting(true);
+    try {
+      const res = await register({ name, email, password, role });
+      if (!res.ok) {
+        setErrors({ ...next, form: res.error });
+        return;
+      }
+      navigate('/');
+    } finally {
+      setSubmitting(false);
     }
-
-    navigate('/');
   };
 
   return (
@@ -255,9 +261,10 @@ export default function RegisterPage() {
 
             <button
               type="submit"
-              className="mt-2 w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-lg shadow-lg shadow-coral/25 hover:brightness-110 transition-transform duration-state-change"
+              disabled={submitting}
+              className="mt-2 w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-lg shadow-lg shadow-coral/25 hover:brightness-110 transition-transform duration-state-change disabled:opacity-60 disabled:cursor-wait"
             >
-              Create account
+              {submitting ? 'Creating account…' : 'Create account'}
             </button>
           </form>
 

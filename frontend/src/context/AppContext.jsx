@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CATEGORY_IMAGES,
   SEED_BOOKINGS,
@@ -62,7 +62,9 @@ export function AppProvider({ children }) {
   const [bookings, setBookings] = useState(() =>
     isApiEnabled ? [] : readStorage(STORAGE_KEYS.bookings, SEED_BOOKINGS)
   );
+  const [isLoadingData, setIsLoadingData] = useState(false);
   const [toast, setToast] = useState(null);
+  const syncedTokenRef = useRef(null);
 
   useEffect(() => {
     if (!isApiEnabled) writeStorage(STORAGE_KEYS.users, users);
@@ -98,27 +100,40 @@ export function AppProvider({ children }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  async function refreshFromApi(authToken = token) {
+  async function refreshFromApi(authToken = token, userRole = apiUser?.role) {
     if (!isApiEnabled || !authToken) return;
-    const evRes = await apiRequest('/events', { token: authToken });
-    if (evRes.ok && Array.isArray(evRes.data)) {
-      setEvents(evRes.data.map(mapApiEventToUi));
-    } else if (evRes.status === 401) {
-      setToken(null);
-      setApiUser(null);
-      return;
-    }
+    setIsLoadingData(true);
+    try {
+      const [evRes, bkgRes] = await Promise.all([
+        apiRequest('/events', { token: authToken }),
+        userRole === 'admin'
+          ? Promise.resolve(null)
+          : apiRequest('/bookings/me', { token: authToken }),
+      ]);
 
-    const bkgRes = await apiRequest('/bookings/me', { token: authToken });
-    if (bkgRes.ok && Array.isArray(bkgRes.data)) {
-      setBookings(bkgRes.data.map(mapApiBookingToUi));
+      if (evRes.status === 401) {
+        syncedTokenRef.current = null;
+        setToken(null);
+        setApiUser(null);
+        return;
+      }
+
+      if (evRes.ok && Array.isArray(evRes.data)) {
+        setEvents(evRes.data.map(mapApiEventToUi));
+      }
+      if (bkgRes?.ok && Array.isArray(bkgRes.data)) {
+        setBookings(bkgRes.data.map(mapApiBookingToUi));
+      }
+    } finally {
+      setIsLoadingData(false);
     }
   }
 
   useEffect(() => {
-    if (isApiEnabled && token) {
-      refreshFromApi(token);
-    }
+    if (!isApiEnabled || !token) return;
+    if (syncedTokenRef.current === token) return;
+    syncedTokenRef.current = token;
+    refreshFromApi(token, apiUser?.role);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -144,9 +159,11 @@ export function AppProvider({ children }) {
       });
       if (!res.ok) return { ok: false, error: res.error };
       const mapped = mapApiUserToUi(res.data.user);
+      // Mark token synced and trigger parallel background fetch without blocking navigation
+      syncedTokenRef.current = res.data.token;
       setToken(res.data.token);
       setApiUser(mapped);
-      await refreshFromApi(res.data.token);
+      void refreshFromApi(res.data.token, mapped.role);
       showToast(`Signed in as ${mapped.name}`);
       return { ok: true, user: mapped };
     }
@@ -181,9 +198,10 @@ export function AppProvider({ children }) {
       });
       if (!res.ok) return { ok: false, error: res.error };
       const mapped = mapApiUserToUi(res.data.user);
+      syncedTokenRef.current = res.data.token;
       setToken(res.data.token);
       setApiUser(mapped);
-      await refreshFromApi(res.data.token);
+      void refreshFromApi(res.data.token, mapped.role);
       showToast(`Welcome to Showtime, ${mapped.name}!`);
       return { ok: true, user: mapped };
     }
@@ -213,6 +231,7 @@ export function AppProvider({ children }) {
 
   function logout() {
     if (isApiEnabled) {
+      syncedTokenRef.current = null;
       setToken(null);
       setApiUser(null);
       setEvents([]);
@@ -240,7 +259,14 @@ export function AppProvider({ children }) {
       });
       if (!res.ok) return { ok: false, error: res.error };
       const mapped = mapApiBookingToUi(res.data);
-      await refreshFromApi(token);
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? { ...e, availableSeats: Math.max(0, e.availableSeats - qty) }
+            : e
+        )
+      );
+      setBookings((prev) => [mapped, ...prev]);
       showToast(`Booked ${qty} ${qty === 1 ? 'ticket' : 'tickets'}`);
       return { ok: true, booking: mapped };
     }
@@ -297,7 +323,15 @@ export function AppProvider({ children }) {
         showToast(res.error, 'error');
         return { ok: false, error: res.error };
       }
-      await refreshFromApi(token);
+      const mapped = mapApiBookingToUi(res.data);
+      setBookings((prev) => prev.map((b) => (b.id === bookingId ? mapped : b)));
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === mapped.eventId
+            ? { ...e, availableSeats: e.availableSeats + mapped.quantity }
+            : e
+        )
+      );
       showToast('Booking cancelled and seats released.', 'info');
       return { ok: true };
     }
@@ -377,9 +411,12 @@ export function AppProvider({ children }) {
           error: res.error,
         };
       }
-      await refreshFromApi(token);
+      const mapped = mapApiEventToUi(res.data);
+      setEvents((prev) =>
+        [...prev, mapped].sort((a, b) => new Date(a.startIso) - new Date(b.startIso))
+      );
       showToast(`Published "${name}"`);
-      return { ok: true, event: mapApiEventToUi(res.data) };
+      return { ok: true, event: mapped };
     }
 
     if (events.some((e) => e.code.toUpperCase() === code)) {
@@ -448,7 +485,8 @@ export function AppProvider({ children }) {
           error: res.error,
         };
       }
-      await refreshFromApi(token);
+      const mapped = mapApiEventToUi(res.data);
+      setEvents((prev) => prev.map((e) => (e.id === eventId ? mapped : e)));
       showToast(`Updated "${name}"`);
       return { ok: true };
     }
@@ -502,7 +540,7 @@ export function AppProvider({ children }) {
         showToast(res.error, 'error');
         return { ok: false, error: res.error };
       }
-      await refreshFromApi(token);
+      setEvents((prev) => prev.filter((e) => e.id !== eventId));
       showToast('Event deleted', 'info');
       return { ok: true };
     }
@@ -536,7 +574,8 @@ export function AppProvider({ children }) {
         body: { seats: count },
       });
       if (!res.ok) return { ok: false, error: res.error };
-      await refreshFromApi(token);
+      const mapped = mapApiEventToUi(res.data);
+      setEvents((prev) => prev.map((e) => (e.id === eventId ? mapped : e)));
       showToast(`Added ${count} seats`);
       return { ok: true };
     }
@@ -652,6 +691,7 @@ export function AppProvider({ children }) {
     events,
     bookings,
     isApiEnabled,
+    isLoadingData,
     toast,
     dismissToast: () => setToast(null),
     login,

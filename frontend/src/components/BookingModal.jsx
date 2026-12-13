@@ -14,11 +14,13 @@ export default function BookingModal({ event, onClose }) {
   const [qty, setQty] = useState(1);
   const [error, setError] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     setQty(1);
     setError('');
     setConfirmedBooking(null);
+    setSubmitting(false);
   }, [event?.id]);
 
   useEffect(() => {
@@ -54,6 +56,7 @@ export default function BookingModal({ event, onClose }) {
   };
 
   const handleConfirm = async () => {
+    if (submitting) return;
     if (!currentUser) {
       onClose();
       navigate('/login');
@@ -63,12 +66,17 @@ export default function BookingModal({ event, onClose }) {
       validateQty(qty);
       return;
     }
-    const res = await bookTickets(event.id, qty);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    setSubmitting(true);
+    try {
+      const res = await bookTickets(event.id, qty);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setConfirmedBooking(res.booking);
+    } finally {
+      setSubmitting(false);
     }
-    setConfirmedBooking(res.booking);
   };
 
   return (
@@ -275,13 +283,20 @@ export default function BookingModal({ event, onClose }) {
 
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={handleConfirm}
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-lg shadow-lg shadow-coral/25 hover:brightness-110 active:scale-95 transition-transform duration-state-change"
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-lg shadow-lg shadow-coral/25 hover:brightness-110 active:scale-95 transition-transform duration-state-change disabled:opacity-60 disabled:cursor-wait"
                 >
                   <span className="material-symbols-outlined text-lg" aria-hidden="true">
                     confirmation_number
                   </span>
-                  <span>{currentUser ? 'Confirm booking' : 'Sign in to book'}</span>
+                  <span>
+                    {submitting
+                      ? 'Confirming…'
+                      : currentUser
+                        ? 'Confirm booking'
+                        : 'Sign in to book'}
+                  </span>
                 </button>
               </div>
             </div>
