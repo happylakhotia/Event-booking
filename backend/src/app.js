@@ -1,0 +1,43 @@
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { env } from './config/env.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { bookingsRouter } from './modules/bookings/bookings.routes.js';
+import { eventsRouter } from './modules/events/events.routes.js';
+
+export function createApp() {
+  const app = express();
+
+  app.use(helmet());
+  app.use(cors({ origin: env.CORS_ORIGIN }));
+  app.use(express.json());
+
+  app.get('/health', (_req, res) => {
+    res.status(200).json({
+      data: {
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+      },
+    });
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/events', eventsRouter);
+  app.use('/api/bookings', bookingsRouter);
+
+  app.use((_req, res) => {
+    res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Route not found',
+        details: [],
+      },
+    });
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}
