@@ -24,6 +24,16 @@ export function createApp() {
 
   app.use(express.json());
 
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      data: {
+        service: 'Event Booking REST API',
+        status: 'ok',
+        health: '/health',
+      },
+    });
+  });
+
   app.get('/health', (_req, res) => {
     res.status(200).json({
       data: {
