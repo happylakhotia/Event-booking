@@ -1,0 +1,241 @@
+@baseUrl = http://localhost:3000
+@token = REPLACE_WITH_USER_TOKEN
+@adminToken = REPLACE_WITH_ADMIN_TOKEN
+@eventId = REPLACE_WITH_EVENT_UUID
+@bookingId = REPLACE_WITH_BOOKING_UUID
+
+### 1. Health Check (200)
+GET {{baseUrl}}/health
+
+### 2. Register User (201) - note: role field is ignored, always creates USER
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Aarav Mehta",
+  "email": "aarav.mehta@example.com",
+  "password": "StrongPassword123",
+  "role": "ADMIN"
+}
+
+### 2b. Register Error - Duplicate Email (409)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Aarav Mehta",
+  "email": "aarav.mehta@example.com",
+  "password": "StrongPassword123"
+}
+
+### 2c. Register Error - Invalid Password < 8 bytes (400)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Short Pass",
+  "email": "short@example.com",
+  "password": "123"
+}
+
+### 3. Login User (200)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "TestUserPass123!"
+}
+
+### 3b. Login Admin (200)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@showtime.local",
+  "password": "REPLACE_WITH_ADMIN_PASSWORD"
+}
+
+### 3c. Login Error - Invalid Credentials (401)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "WrongPassword!"
+}
+
+### 4. List Upcoming Events (200)
+GET {{baseUrl}}/api/events
+Authorization: Bearer {{token}}
+
+### 4b. List Events Error - Missing Token (401)
+GET {{baseUrl}}/api/events
+
+### 5. Search Events (200)
+GET {{baseUrl}}/api/events/search?name=midnight&category=concert&from=2027-01-01&to=2027-12-31&minPrice=500&maxPrice=5000
+Authorization: Bearer {{token}}
+
+### 5b. Search Events Error - Invalid Price Range (400)
+GET {{baseUrl}}/api/events/search?minPrice=5000&maxPrice=1000
+Authorization: Bearer {{token}}
+
+### 5c. Search Events Error - Invalid Date Range (400)
+GET {{baseUrl}}/api/events/search?from=2027-08-01&to=2027-05-01
+Authorization: Bearer {{token}}
+
+### 6. Create Event (Admin, 201)
+POST {{baseUrl}}/api/events
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "eventCode": "evt-del-07",
+  "name": "Delhi Indie Night 2027",
+  "venue": "JLN Stadium, New Delhi",
+  "category": "CONCERT",
+  "startsAt": "2027-07-12T19:00:00+05:30",
+  "ticketPrice": 1499.00,
+  "seatsAvailable": 200
+}
+
+### 6b. Create Event Error - Non-Admin Forbidden (403)
+POST {{baseUrl}}/api/events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "eventCode": "EVT-NOPE-01",
+  "name": "Unauthorized Event",
+  "venue": "Hall",
+  "category": "CONCERT",
+  "startsAt": "2027-07-12T19:00:00+05:30",
+  "ticketPrice": 1000,
+  "seatsAvailable": 50
+}
+
+### 6c. Create Event Error - Duplicate Code (409)
+POST {{baseUrl}}/api/events
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "eventCode": "EVT-DEL-07",
+  "name": "Duplicate Event",
+  "venue": "JLN Stadium, New Delhi",
+  "category": "CONCERT",
+  "startsAt": "2027-08-12T19:00:00+05:30",
+  "ticketPrice": 1499,
+  "seatsAvailable": 100
+}
+
+### 6d. Create Event Error - Missing Timezone in startsAt (400)
+POST {{baseUrl}}/api/events
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "eventCode": "EVT-NOTZ-01",
+  "name": "No Timezone",
+  "venue": "Hall",
+  "category": "CONCERT",
+  "startsAt": "2027-07-12T19:00:00",
+  "ticketPrice": 1000,
+  "seatsAvailable": 50
+}
+
+### 7. Update Event (Admin, 200) - partial update preserves omitted fields
+PUT {{baseUrl}}/api/events/{{eventId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Delhi Indie Night 2027 (Updated)",
+  "ticketPrice": 1799.50
+}
+
+### 7b. Update Event Error - Empty Body (400)
+PUT {{baseUrl}}/api/events/{{eventId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{}
+
+### 8. Add Seats (Admin, 200)
+POST {{baseUrl}}/api/events/{{eventId}}/add-seats
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "seats": 50
+}
+
+### 8b. Add Seats Error - Invalid Seat Count (400)
+POST {{baseUrl}}/api/events/{{eventId}}/add-seats
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "seats": 0
+}
+
+### 9. Book Tickets (201)
+POST {{baseUrl}}/api/events/{{eventId}}/book
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "tickets": 2
+}
+
+### 9b. Book Tickets Error - String Instead of Number (400)
+POST {{baseUrl}}/api/events/{{eventId}}/book
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "tickets": "2"
+}
+
+### 9c. Book Tickets Error - Not Enough Seats / Past Event (409)
+POST {{baseUrl}}/api/events/{{eventId}}/book
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "tickets": 999999
+}
+
+### 9d. Book Tickets Error - Deleted or Missing Event (404)
+POST {{baseUrl}}/api/events/00000000-0000-0000-0000-000000000000/book
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "tickets": 1
+}
+
+### 10. My Bookings (200)
+GET {{baseUrl}}/api/bookings/me
+Authorization: Bearer {{token}}
+
+### 11. Cancel Booking (200)
+POST {{baseUrl}}/api/bookings/{{bookingId}}/cancel
+Authorization: Bearer {{token}}
+
+### 11b. Cancel Booking Error - Already Cancelled (409)
+POST {{baseUrl}}/api/bookings/{{bookingId}}/cancel
+Authorization: Bearer {{token}}
+
+### 11c. Cancel Booking Error - Another User / Admin Forbidden (403)
+POST {{baseUrl}}/api/bookings/{{bookingId}}/cancel
+Authorization: Bearer {{adminToken}}
+
+### 12. Soft Delete Event (Admin, 204)
+DELETE {{baseUrl}}/api/events/{{eventId}}
+Authorization: Bearer {{adminToken}}
+
+### 12b. Soft Delete Error - Upcoming Event Has Confirmed Bookings (409)
+DELETE {{baseUrl}}/api/events/{{eventId}}
+Authorization: Bearer {{adminToken}}
+
