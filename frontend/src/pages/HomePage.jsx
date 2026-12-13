@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import BookingModal from '../components/BookingModal';
 import EventCard from '../components/EventCard';
 import Navbar from '../components/Navbar';
@@ -11,7 +12,7 @@ import {
 } from '../utils/eventUtils';
 
 export default function HomePage() {
-  const { events } = useApp();
+  const { events, currentUser, isApiEnabled } = useApp();
 
   const [activeCategory, setActiveCategory] = useState('All');
   const [nameQuery, setNameQuery] = useState('');
@@ -353,7 +354,35 @@ export default function HomePage() {
             Upcoming events
           </h2>
 
-          {filteredEvents.length > 0 ? (
+          {isApiEnabled && !currentUser ? (
+            <div className="rounded-xl bg-dark-surface/80 backdrop-blur-xl border border-white/10 p-12 text-center flex flex-col items-center gap-4">
+              <div className="w-14 h-14 rounded-full bg-dark-surface-container border border-white/15 flex items-center justify-center text-coral">
+                <span className="material-symbols-outlined text-2xl" aria-hidden="true">
+                  lock
+                </span>
+              </div>
+              <h3 className="font-headline text-headline-md text-text-primary">
+                Sign in to browse live events
+              </h3>
+              <p className="text-text-muted text-body-md max-w-md">
+                Sign in with your account or register to view upcoming events, check live seat availability, and book tickets.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 mt-1">
+                <Link
+                  to="/login"
+                  className="px-6 py-2.5 rounded-full bg-gradient-to-r from-coral to-magenta text-midnight font-label text-label-lg"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  to="/register"
+                  className="px-6 py-2.5 rounded-full bg-dark-surface-container border border-white/15 text-text-primary font-label text-label-lg"
+                >
+                  Create account
+                </Link>
+              </div>
+            </div>
+          ) : filteredEvents.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
               {filteredEvents.map((event) => (
                 <EventCard

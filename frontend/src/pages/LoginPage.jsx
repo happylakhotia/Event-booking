@@ -3,11 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 export default function LoginPage() {
-  const { login } = useApp();
+  const { login, isApiEnabled } = useApp();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('meera.nair@showtime.in');
-  const [password, setPassword] = useState('OpeningNight27');
+  const [email, setEmail] = useState(() =>
+    isApiEnabled ? '' : 'meera.nair@showtime.in'
+  );
+  const [password, setPassword] = useState(() =>
+    isApiEnabled ? '' : 'OpeningNight27'
+  );
   const [errors, setErrors] = useState({ email: '', password: '', form: '' });
 
   const handleSubmit = async (e) => {
@@ -35,11 +39,18 @@ export default function LoginPage() {
     navigate('/');
   };
 
-  const fillDemo = (demoEmail) => {
+  const fillDemo = (demoEmail, demoPassword = 'OpeningNight27') => {
     setEmail(demoEmail);
-    setPassword('OpeningNight27');
+    setPassword(demoPassword);
     setErrors({ email: '', password: '', form: '' });
   };
+
+  const demoAccounts = isApiEnabled
+    ? [{ label: 'Demo Attendee', demoEmail: 'user@example.com', demoPassword: 'TestUserPass123!' }]
+    : [
+        { label: 'Admin (Meera)', demoEmail: 'meera.nair@showtime.in', demoPassword: 'OpeningNight27' },
+        { label: 'Attendee (Aarav)', demoEmail: 'aarav.mehta@gmail.com', demoPassword: 'OpeningNight27' },
+      ];
 
   return (
     <main className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-midnight text-text-primary">
@@ -109,17 +120,14 @@ export default function LoginPage() {
             <span className="text-text-muted text-label-sm font-label px-1.5">
               Demo:
             </span>
-            {[
-              { label: 'Admin (Meera)', demoEmail: 'meera.nair@showtime.in' },
-              { label: 'Attendee (Aarav)', demoEmail: 'aarav.mehta@gmail.com' },
-            ].map(({ label, demoEmail }) => {
+            {demoAccounts.map(({ label, demoEmail, demoPassword }) => {
               const active = email.trim().toLowerCase() === demoEmail;
               return (
                 <button
                   key={demoEmail}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => fillDemo(demoEmail)}
+                  onClick={() => fillDemo(demoEmail, demoPassword)}
                   className={`px-3 py-1 rounded-full border font-label text-label-sm transition-colors duration-state-change ${
                     active
                       ? 'bg-violet-glow/25 border-violet-glow/60 text-text-primary hover:bg-violet-glow/30'

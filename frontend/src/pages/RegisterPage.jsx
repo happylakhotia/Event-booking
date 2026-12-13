@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 export default function RegisterPage() {
-  const { register } = useApp();
+  const { register, isApiEnabled } = useApp();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -237,19 +237,21 @@ export default function RegisterPage() {
               </label>
             </div>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-text-primary font-label text-label-md">
-                Account role
-              </span>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full px-4 py-2.5 rounded bg-dark-surface-container/90 border border-white/15 text-text-primary focus:border-coral focus:ring-1 focus:ring-coral focus:outline-none"
-              >
-                <option value="user">Attendee (Book &amp; manage tickets)</option>
-                <option value="admin">Admin (Manage events &amp; seats)</option>
-              </select>
-            </label>
+            {!isApiEnabled && (
+              <label className="flex flex-col gap-1.5">
+                <span className="text-text-primary font-label text-label-md">
+                  Account role
+                </span>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded bg-dark-surface-container/90 border border-white/15 text-text-primary focus:border-coral focus:ring-1 focus:ring-coral focus:outline-none"
+                >
+                  <option value="user">Attendee (Book &amp; manage tickets)</option>
+                  <option value="admin">Admin (Manage events &amp; seats)</option>
+                </select>
+              </label>
+            )}
 
             <button
               type="submit"
