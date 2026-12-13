@@ -111,12 +111,9 @@ Both apps are pre-configured for Vercel deployment:
 
 ---
 
-## Containerization & CI/CD
+## Containerization
 
 - **Docker:** [backend/Dockerfile](backend/Dockerfile), [frontend/Dockerfile](frontend/Dockerfile), and [docker-compose.yml](docker-compose.yml) package both services into reproducible containers.
-- **CI/CD Pipeline:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs automated checks on every `push` and `pull_request` to `main`:
-  - **Frontend CI:** `npm ci`, `npm test` (Vitest + Testing Library), and `npm run build` (Vite).
-  - **Backend CI:** `npm ci`, `prisma validate`, `prisma generate`, entrypoint syntax checks, and `npm test` (when repository DB secrets are configured).
 
 ---
 
@@ -149,7 +146,7 @@ Production frontend bundle (`cd frontend && npm run build`): `37 modules transfo
 
 ### AI Tools Used
 - **Google Stitch (via MCP):** Used to design the visual system (`Showtime Ticket Booking UI`), color palette, typography, and responsive desktop (`1440px`) and mobile (`390px`) screen references.
-- **Antigravity (Gemini):** Used as an interactive engineering partner across planning, React component scaffolding, Express 5 + Prisma 7 backend implementation, Vitest test authoring, and Vercel/Docker/CI configuration.
+- **Antigravity (Gemini):** Used as an interactive engineering partner across planning, React component scaffolding, Express 5 + Prisma 7 backend implementation, Vitest test authoring, and Vercel/Docker configuration.
 
 ### How I Used AI
 - **UI & Design System Extraction:** Connected to the Stitch MCP endpoint to retrieve design tokens (`Space Grotesk`, `Inter`, `JetBrains Mono`, dark midnight/coral/magenta surfaces) and screen layouts, then translated them into modular React components (`Navbar`, `EventCard`, `BookingModal`, `HomePage`, `LoginPage`, `RegisterPage`, `MyBookingsPage`, `AdminPage`, `ProfilePage`).
