@@ -1,12 +1,26 @@
 import { prisma } from '../../lib/prisma.js';
+import { cache } from '../../lib/redis.js';
 import { AppError } from '../../utils/AppError.js';
 import { serializeEvent } from '../../utils/serialize.js';
+
+const EVENTS_CACHE_TTL_SECONDS = 60;
 
 function parseBoundaryDate(value, isEnd) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return new Date(`${value}T${isEnd ? '23:59:59.999Z' : '00:00:00.000Z'}`);
   }
   return new Date(value);
+}
+
+function filterUpcoming(events, now) {
+  return events.filter((ev) => new Date(ev.startsAt).getTime() > now.getTime());
+}
+
+function buildSearchCacheKey(version, filters) {
+  const sortedEntries = Object.entries(filters)
+    .filter(([, value]) => value !== undefined && value !== '')
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `events:v${version}:search:${JSON.stringify(sortedEntries)}`;
 }
 
 export async function createEvent(input) {
@@ -22,6 +36,7 @@ export async function createEvent(input) {
         seatsAvailable: input.seatsAvailable,
       },
     });
+    await cache.bumpVersion('events');
     return serializeEvent(event);
   } catch (err) {
     if (err?.code === 'P2002') {
@@ -33,6 +48,13 @@ export async function createEvent(input) {
 
 export async function listUpcomingEvents() {
   const now = new Date();
+  const version = await cache.getVersion('events');
+  const cacheKey = `events:v${version}:upcoming`;
+  const cached = await cache.get(cacheKey);
+  if (Array.isArray(cached)) {
+    return filterUpcoming(cached, now);
+  }
+
   const events = await prisma.event.findMany({
     where: {
       deletedAt: null,
@@ -40,11 +62,20 @@ export async function listUpcomingEvents() {
     },
     orderBy: { startsAt: 'asc' },
   });
-  return events.map(serializeEvent);
+  const serialized = events.map(serializeEvent);
+  await cache.set(cacheKey, serialized, EVENTS_CACHE_TTL_SECONDS);
+  return serialized;
 }
 
 export async function searchEvents(filters) {
   const now = new Date();
+  const version = await cache.getVersion('events');
+  const cacheKey = buildSearchCacheKey(version, filters);
+  const cached = await cache.get(cacheKey);
+  if (Array.isArray(cached)) {
+    return filterUpcoming(cached, now);
+  }
+
   const andConditions = [{ deletedAt: null }, { startsAt: { gt: now } }];
 
   if (filters.name) {
@@ -92,7 +123,9 @@ export async function searchEvents(filters) {
     orderBy: { startsAt: 'asc' },
   });
 
-  return events.map(serializeEvent);
+  const serialized = events.map(serializeEvent);
+  await cache.set(cacheKey, serialized, EVENTS_CACHE_TTL_SECONDS);
+  return serialized;
 }
 
 export async function updateEvent(eventId, updates) {
@@ -118,6 +151,7 @@ export async function updateEvent(eventId, updates) {
     const updated = await prisma.event.findUniqueOrThrow({
       where: { id: eventId },
     });
+    await cache.bumpVersion('events');
     return serializeEvent(updated);
   } catch (err) {
     if (err?.code === 'P2002') {
@@ -163,6 +197,8 @@ export async function softDeleteEvent(eventId) {
     },
     { maxWait: 15000, timeout: 10000 }
   );
+
+  await cache.bumpVersion('events');
 }
 
 export async function addSeatsToEvent(eventId, seats) {
@@ -178,6 +214,6 @@ export async function addSeatsToEvent(eventId, seats) {
   const updated = await prisma.event.findUniqueOrThrow({
     where: { id: eventId },
   });
+  await cache.bumpVersion('events');
   return serializeEvent(updated);
 }
-

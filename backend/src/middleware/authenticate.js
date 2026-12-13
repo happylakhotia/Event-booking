@@ -1,7 +1,10 @@
 import { verifyToken } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
+import { cache } from '../lib/redis.js';
 import { AppError } from '../utils/AppError.js';
 import { serializeUser } from '../utils/serialize.js';
+
+const USER_CACHE_TTL_SECONDS = 300;
 
 export async function authenticate(req, _res, next) {
   const header = req.headers.authorization;
@@ -25,6 +28,13 @@ export async function authenticate(req, _res, next) {
     return next(new AppError(401, 'UNAUTHORIZED', 'Invalid token payload'));
   }
 
+  const cacheKey = `auth:user:${payload.sub}`;
+  const cachedUser = await cache.get(cacheKey);
+  if (cachedUser) {
+    req.user = cachedUser;
+    return next();
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
   });
@@ -33,7 +43,9 @@ export async function authenticate(req, _res, next) {
     return next(new AppError(401, 'UNAUTHORIZED', 'Invalid token user'));
   }
 
-  req.user = serializeUser(user);
+  const serialized = serializeUser(user);
+  await cache.set(cacheKey, serialized, USER_CACHE_TTL_SECONDS);
+
+  req.user = serialized;
   return next();
 }
-

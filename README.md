@@ -1,6 +1,10 @@
 # Showtime — Event Ticket Booking Platform
 
-A full-stack, responsive event ticket booking web application built with **React + Vite + Tailwind CSS** (`frontend/`) and **Node.js + Express 5 + Prisma 7 + Supabase PostgreSQL** (`backend/`).
+A full-stack, responsive event ticket booking web application built with **React + Vite + Tailwind CSS** (`frontend/`) and **Node.js + Express 5 + Prisma 7 + Supabase PostgreSQL + Redis** (`backend/`).
+
+### Live Deployment
+- **Frontend (Vercel):** https://event-booking-8tl3.vercel.app/
+- **Backend API (Vercel):** https://event-booking-seven-virid.vercel.app/
 
 ---
 
@@ -18,6 +22,7 @@ A full-stack, responsive event ticket booking web application built with **React
 ### Backend REST API (`backend/`)
 - **Express 5 + Prisma 7 (`@prisma/adapter-pg`) + Supabase PostgreSQL** with Zod 4 request validation.
 - **Own JWT Auth (`HS256`) + `bcryptjs` (cost 12)** with `helmet`, `cors`, and `express-rate-limit`.
+- **Redis Caching (`ioredis` / `@upstash/redis`):** Caches serialized user lookups (`auth:user:<id>`, `300s` TTL), upcoming event lists (`events:v<ver>:upcoming`, `60s` TTL), and search queries (`events:v<ver>:search:...`, `60s` TTL) with versioned invalidation (`INCR cache:ver:events`) on mutations and graceful fallback to PostgreSQL if Redis is unconfigured or unavailable.
 - **Overselling Prevention:** Conditional atomic `updateMany` inside `prisma.$transaction` (no read-then-write), PostgreSQL `CHECK` constraints, `SELECT ... FOR UPDATE` row locking on cancellation and soft-delete, and immutable price snapshots.
 
 ---
@@ -60,6 +65,8 @@ Edit `backend/.env` and configure:
 - `DIRECT_URL` — Supabase PostgreSQL Session pooler URL (port `5432`)
 - `JWT_SECRET` — Random secret (minimum 32 characters)
 - `ADMIN_EMAIL` & `ADMIN_PASSWORD` — Seeded admin account credentials
+- `REDIS_URL` *(optional)* — Redis connection URL (e.g. Redis Cloud `redis://...`) for event & auth caching
+- `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` *(optional)* — Alternative Upstash Redis REST credentials for caching
 
 Apply migrations, generate Prisma Client, seed the database, and start the server:
 
@@ -102,18 +109,79 @@ Both apps are pre-configured for Vercel deployment:
    - Deploy `backend/` as a Vercel project (Root Directory: `backend`).
    - Uses [backend/vercel.json](backend/vercel.json) and [backend/api/index.js](backend/api/index.js).
    - `vercel-build` runs `prisma generate`.
-   - Set environment variables in Vercel: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, and `CORS_ORIGIN` (your frontend Vercel URL).
+   - Set environment variables in Vercel: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGIN` (e.g. `https://event-booking-8tl3.vercel.app`), and optionally `REDIS_URL` (or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`).
 
 2. **Frontend (`frontend/`)**
    - Deploy `frontend/` as a Vercel project (Root Directory: `frontend`, Framework: `Vite`).
    - Uses [frontend/vercel.json](frontend/vercel.json) for SPA client-side route rewrites.
-   - Optionally set `VITE_API_URL` to `https://<your-backend>.vercel.app/api` (or leave unset for standalone demo mode).
+   - Set `VITE_API_URL` to your deployed backend API URL (e.g. `https://event-booking-seven-virid.vercel.app/api`), or leave unset for standalone demo mode.
 
 ---
 
 ## Containerization
 
 - **Docker:** [backend/Dockerfile](backend/Dockerfile), [frontend/Dockerfile](frontend/Dockerfile), and [docker-compose.yml](docker-compose.yml) package both services into reproducible containers.
+
+---
+
+## Backend Reference (`backend/`)
+
+### Environment Variables
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `DATABASE_URL` | Yes | — | Supabase PostgreSQL Session pooler URL (port `5432`) |
+| `DIRECT_URL` | Yes | — | Direct/Session pooler PostgreSQL URL for Prisma Migrate |
+| `JWT_SECRET` | Yes | — | Secret key for signing `HS256` JWTs (minimum 32 chars) |
+| `JWT_EXPIRES_IN` | No | `1d` | JWT expiration duration |
+| `PORT` | No | `3000` | HTTP server port |
+| `CORS_ORIGIN` | No | `http://localhost:5173` | Allowed CORS origin(s), comma-separated |
+| `ADMIN_EMAIL` | For seed | — | Email for seeded `ADMIN` user |
+| `ADMIN_PASSWORD` | For seed | — | Password for seeded `ADMIN` user |
+| `REDIS_URL` | No | `""` | Optional Redis connection URL (e.g. Redis Cloud `redis://...`) for caching |
+| `UPSTASH_REDIS_REST_URL` | No | `""` | Optional Upstash Redis REST URL for event & auth caching |
+| `UPSTASH_REDIS_REST_TOKEN` | No | `""` | Optional Upstash Redis REST token |
+
+### API Endpoints
+
+All `/api/events` and `/api/bookings` endpoints require `Authorization: Bearer <token>`.
+
+| Method | Path | Access | Success | Description |
+|---|---|---|---|---|
+| `GET` | `/` | Public | `200` | Service status |
+| `GET` | `/health` | Public | `200` | Health & cache status check |
+| `POST` | `/api/auth/register` | Public | `201` | Register a `USER` account |
+| `POST` | `/api/auth/login` | Public | `200` | Authenticate and receive JWT |
+| `POST` | `/api/events` | Admin | `201` | Create an event |
+| `GET` | `/api/events` | Any user | `200` | List upcoming non-deleted events |
+| `GET` | `/api/events/search` | Any user | `200` | Search/filter upcoming events |
+| `PUT` | `/api/events/:id` | Admin | `200` | Partially update an event |
+| `DELETE` | `/api/events/:id` | Admin | `204` | Soft-delete an event |
+| `POST` | `/api/events/:id/add-seats` | Admin | `200` | Atomically add seats |
+| `POST` | `/api/events/:id/book` | Any user | `201` | Atomically book tickets |
+| `GET` | `/api/bookings/me` | Any user | `200` | List caller's bookings (newest first) |
+| `POST` | `/api/bookings/:id/cancel` | Booking owner | `200` | Cancel confirmed booking & return seats |
+
+### Response Envelope
+
+- **Success:** `{ "data": ... }`
+- **Error:** `{ "error": { "code": "...", "message": "...", "details": [] } }`
+
+### How Overselling & Race Conditions Are Prevented
+
+1. **Conditional Atomic Update (No Read-Then-Write):**
+   Ticket booking runs inside a `prisma.$transaction(..., { maxWait: 15000, timeout: 10000 })` and executes a single atomic `updateMany`:
+   ```js
+   await tx.event.updateMany({
+     where: { id: eventId, deletedAt: null, startsAt: { gt: now }, seatsAvailable: { gte: tickets } },
+     data:  { seatsAvailable: { decrement: tickets } },
+   });
+   ```
+   PostgreSQL acquires a row-level lock on the `Event` row during `UPDATE` and evaluates `seatsAvailable >= tickets` against the latest committed row state. Concurrent requests wait and see `count === 0` if seats are gone, rolling back cleanly with `409 NOT_ENOUGH_SEATS` (or `404` / `409 EVENT_ALREADY_STARTED`).
+2. **Database Check Constraints:** `CHECK ("seatsAvailable" >= 0)`, `CHECK ("ticketPrice" >= 0)`, and `CHECK ("tickets" >= 1)` enforce invariants at the PostgreSQL layer.
+3. **Immutable Price Snapshots:** `unitPrice` and `totalPrice` (`ticketPrice * tickets`) are captured while the row lock is held in the booking transaction.
+4. **Safe Cancellation & Soft Delete (`SELECT ... FOR UPDATE`):** Cancellation locks the `Event` row with `FOR UPDATE`, verifies `startsAt > now`, flips `Booking.status` atomically via `updateMany({ where: { id, status: "CONFIRMED" } })`, and restores seats only if `count === 1`. Event soft-delete locks the `Event` row with `FOR UPDATE` and rejects (`409 EVENT_HAS_BOOKINGS`) if an upcoming event has confirmed bookings.
+5. **Unique Event Codes Under Concurrency:** `eventCode` is normalized (trimmed + uppercased) and relies directly on PostgreSQL's `UNIQUE` index (`P2002` -> `409 EVENT_CODE_EXISTS`).
 
 ---
 
@@ -128,7 +196,8 @@ Executed with **Vitest 5.1.2 + Supertest 7.3.2** against Supabase PostgreSQL (`f
 | `tests/events.test.js` | 8 | Passed | Admin `403` guards, `eventCode` normalization & `409` collisions, timezone/price validation, partial `PUT`, upcoming list, multi-filter search, transactional soft-delete (`409 EVENT_HAS_BOOKINGS`), atomic `add-seats` |
 | `tests/bookings.test.js` | 5 | Passed | Invalid ticket rejection, past event `409`, immutable price snapshot, ownership on `GET /me` & `cancel` (`403` even for admin), double-cancel `409`, past-event cancel `409` |
 | `tests/concurrency.test.js` | 4 | Passed | 50 parallel bookings for 10 seats (10 × `201`, 40 × `409`, 0 left); 10 parallel 2-ticket requests for 5 seats (2 × `201`, 1 left); 10 parallel cancels (1 × `200`, seats returned once); 10 parallel duplicate-code creates (1 × `201`) |
-| **Total** | **23** | **23 Passed** | Duration: `55.13s` |
+| `tests/cache.test.js` | 4 | Passed | Redis disabled no-op mode, TTL set/get + versioned invalidation, `ioredis` adapter, graceful error fallback |
+| **Total** | **27** | **27 Passed** | Duration: `60.70s` |
 
 ### Frontend Test Suite (`cd frontend && npm test`)
 Executed with **Vitest 5.1.2 + React Testing Library + jsdom**:

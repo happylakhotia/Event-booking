@@ -1,4 +1,5 @@
 import { prisma } from '../../lib/prisma.js';
+import { cache } from '../../lib/redis.js';
 import { AppError } from '../../utils/AppError.js';
 import { serializeBooking } from '../../utils/serialize.js';
 
@@ -41,9 +42,10 @@ export async function createBooking({ userId, eventId, tickets }) {
         include: { event: true },
       });
     },
-    { maxWait: 15000, timeout: 10000 }
+    { maxWait: 40000, timeout: 15000 }
   );
 
+  await cache.bumpVersion('events');
   return serializeBooking(booking);
 }
 
@@ -108,9 +110,10 @@ export async function cancelUserBooking({ bookingId, userId }) {
         include: { event: true },
       });
     },
-    { maxWait: 15000, timeout: 10000 }
+    { maxWait: 40000, timeout: 15000 }
   );
 
+  await cache.bumpVersion('events');
   return serializeBooking(updatedBooking);
 }
 

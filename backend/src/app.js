@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import { cache } from './lib/redis.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { bookingsRouter } from './modules/bookings/bookings.routes.js';
@@ -38,6 +39,7 @@ export function createApp() {
     res.status(200).json({
       data: {
         status: 'ok',
+        cache: cache.isEnabled ? 'enabled' : 'disabled',
         timestamp: new Date().toISOString(),
       },
     });
