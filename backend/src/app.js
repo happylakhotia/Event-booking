@@ -10,8 +10,18 @@ import { eventsRouter } from './modules/events/events.routes.js';
 export function createApp() {
   const app = express();
 
+  app.set('trust proxy', 1);
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGIN }));
+
+  const allowedOrigins = env.CORS_ORIGIN.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  app.use(
+    cors({
+      origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+    })
+  );
+
   app.use(express.json());
 
   app.get('/health', (_req, res) => {
@@ -41,3 +51,7 @@ export function createApp() {
 
   return app;
 }
+
+const app = createApp();
+
+export default app;
